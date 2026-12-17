@@ -19,7 +19,14 @@ final class EventInterceptor {
     /// Fails until Ledge has Accessibility permission.
     @discardableResult
     func start() -> Bool {
-        if tap != nil { return true }
+        if let tap {
+            // A tap macOS switched off (say Accessibility was turned off and on
+            // again) stays dead: try waking it, else build a fresh one.
+            if CGEvent.tapIsEnabled(tap: tap) { return true }
+            CGEvent.tapEnable(tap: tap, enable: true)
+            if CGEvent.tapIsEnabled(tap: tap) { return true }
+            stop()
+        }
 
         let types: [CGEventType] = [.leftMouseDown, .leftMouseUp, .leftMouseDragged]
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << CGEventMask($1.rawValue)) }

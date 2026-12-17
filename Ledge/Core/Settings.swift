@@ -209,6 +209,31 @@ struct Settings: Codable, Equatable {
     var onboardingDone = false
     var diagnosticLog = false
 
+    /// Stored values pulled back into the ranges the engine relies on. A step of
+    /// zero would spin the step loop forever under the gesture lock, a strip as
+    /// wide as the pad would swallow every click, and the editors index exactly
+    /// four actions per corner.
+    func sanitized() -> Settings {
+        let defaults = Settings()
+        func fit(_ value: Double, _ range: ClosedRange<Double>, _ fallback: Double) -> Double {
+            value.isFinite ? min(max(value, range.lowerBound), range.upperBound) : fallback
+        }
+        func fourActions(_ binding: CornerBinding) -> CornerBinding {
+            var actions = Array(binding.actions.prefix(4))
+            actions += Array(repeating: CornerAction(), count: 4 - actions.count)
+            return CornerBinding(actions: actions)
+        }
+        var s = self
+        s.edgeWidth = fit(edgeWidth, 0.05...0.20, defaults.edgeWidth)
+        s.cornerWidth = fit(cornerWidth, 0.05...0.40, defaults.cornerWidth)
+        s.cornerHeight = fit(cornerHeight, 0.05...0.40, defaults.cornerHeight)
+        s.stepMillimetres = fit(stepMillimetres, 1.5...6, defaults.stepMillimetres)
+        s.seekDeadzone = fit(seekDeadzone, 0...0.2, defaults.seekDeadzone)
+        s.topLeft = fourActions(topLeft)
+        s.topRight = fourActions(topRight)
+        return s
+    }
+
     func binding(for corner: Corner) -> CornerBinding {
         corner == .topLeft ? topLeft : topRight
     }
@@ -284,7 +309,7 @@ final class Prefs: ObservableObject {
             let mergedData = try? JSONSerialization.data(withJSONObject: merged),
             let settings = try? JSONDecoder().decode(Settings.self, from: mergedData)
         else { return Settings() }
-        return settings
+        return settings.sanitized()
     }
 
     private static func save(_ settings: Settings) {
